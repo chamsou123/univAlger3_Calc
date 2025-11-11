@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>حاسبة المعدل — اقتصاد كمــي + نمذجة رياضية و المساعدة على اتخاذ القرار</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+    body { font-family: 'Cairo', sans-serif; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+    .score-input{appearance:none;-moz-appearance:textfield;}
+    .score-input::-webkit-outer-spin-button,.score-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+    .progress-bar{height:100%;transition:width .35s ease,background-color .25s ease;border-radius:999px;}
+    @media (max-width:720px){
+      thead{display:none}
+      table,tbody,tr,td{display:block;width:100%}
+      tr{margin-bottom:12px;border-radius:12px;overflow:hidden;background:#fff}
+      td{padding:12px 14px}
+    }
+    @media print{button,#fill-sample{display:none!important}}
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen text-gray-800">
+  <div class="p-4 md:p-8 max-w-5xl mx-auto">
+    <header class="text-center mb-6">
+      <h1 class="text-2xl md:text-3xl font-extrabold text-indigo-800">حاسبة المعدل — اقتصاد كمــي + نمذجة رياضية و المساعدة على اتخاذ القرار</h1>
+      <p class="text-sm text-gray-600 mt-1">أدخل درجات المواد لاحتساب المعدل الفصلي المرجح والأرصدة المكتسبة</p>
+    </header>
+
+    <div id="summary-bar" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4"></div>
+
+    <div class="bg-white p-3 md:p-6 rounded-2xl shadow-lg overflow-hidden border border-gray-100 mb-4">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <div class="text-xs text-gray-500">المعدل الفصلي العام</div>
+          <div id="overall-average-text" class="text-2xl font-extrabold text-indigo-700">0.00 / 20</div>
+        </div>
+        <div class="w-2/3 sm:w-1/2">
+          <div class="w-full h-4 rounded-full bg-gray-200 overflow-hidden">
+            <div id="overall-average-bar" class="progress-bar" style="width:0%;background:#9CA3AF"></div>
+          </div>
+        </div>
+      </div>
+
+      <table class="min-w-full w-full">
+        <thead class="bg-gray-100/70 sticky top-0 z-10">
+          <tr>
+            <th class="px-3 py-3 text-right text-xs font-bold text-gray-700">المادة</th>
+            <th class="px-3 py-3 text-center text-xs font-bold text-gray-700 w-[110px]">الأعمال (٪40)</th>
+            <th class="px-3 py-3 text-center text-xs font-bold text-gray-700 w-[110px]">الامتحان (٪60)</th>
+            <th class="px-3 py-3 text-center text-xs font-bold text-gray-700 w-[110px]">معدل /20</th>
+            <th class="px-3 py-3 text-center text-xs font-bold text-gray-700 w-[96px] hidden sm:table-cell">الرصيد</th>
+          </tr>
+        </thead>
+        <tbody id="courses-table-body" class="divide-y divide-gray-100"></tbody>
+      </table>
+    </div>
+
+    <div class="flex flex-col sm:flex-row gap-3 mt-4 items-center justify-center">
+      <div class="flex gap-3 w-full sm:w-auto">
+        <button id="reset-button" class="px-4 py-3 rounded-xl shadow-lg bg-red-600 text-white font-bold hover:bg-red-700">إعادة تعيين</button>
+        <button id="fill-sample" class="px-4 py-3 rounded-xl shadow bg-indigo-600 text-white font-bold hover:bg-indigo-700">ملء أمثلة</button>
+      </div>
+      <div class="flex gap-3 w-full sm:w-auto">
+        <button id="export-csv" class="px-4 py-3 rounded-xl shadow bg-emerald-600 text-white font-bold hover:bg-emerald-700">تصدير CSV</button>
+        <button id="print-report" class="px-4 py-3 rounded-xl shadow bg-gray-800 text-white font-bold hover:bg-gray-900">طباعة التقرير</button>
+      </div>
+    </div>
+    <div class="mt-4 text-center text-xs text-gray-500">الحفظ يتم تلقائياً في جهازك (localStorage).</div>
+  </div>
+
+  <script>
+  (function(){
+    'use strict';
+
+    const STORAGE_KEY = 'semester_grades_v1';
+
+    const SEMESTER_COURSES = [
+      { id: 1, name: 'مدخل للاقتصاد', coefficient: 3, credits: 6, weight_exam: 0.6, weight_td: 0.4, has_td: true, parent_id: null },
+      { id: 2, name: 'اقتصاد جزئي 1', coefficient: 3, credits: 6, weight_exam: 0.6, weight_td: 0.4, has_td: true, parent_id: null },
+      { id: 3, name: 'المحاسبة المالية 1', coefficient: 3, credits: 6, weight_exam: 0.6, weight_td: 0.4, has_td: true, parent_id: null },
+      { id: 4, name: 'رياضيات 1 (تحليل + جبر) — مدمجة', coefficient: 2, credits: 4, weight_exam: 0.6, weight_td: 0.4, has_td: true, parent_id: null, is_parent: true },
+      { id: '4.1', name: 'رياضيات 1 (تحليل)', display_name: 'تحليل 1', coefficient: 2, credits: 4, weight_exam: 0.6, weight_td: 0.4, has_td: true, parent_id: 4 },
+      { id: '4.2', name: 'رياضيات 1 (جبر)', display_name: 'جبر 1', coefficient: 2, credits: 4, weight_exam: 0.6, weight_td: 0.4, has_td: true, parent_id: 4 },
+      { id: 5, name: 'إحصاء 1', coefficient: 2, credits: 4, weight_exam: 0.6, weight_td: 0.4, has_td: true, parent_id: null },
+      { id: 6, name: 'إعلام آلي 1', coefficient: 1, credits: 1, weight_exam: 0, weight_td: 1.0, has_td: true, parent_id: null },
+      { id: 8, name: 'مدخل لعلم اجتماع المنظمات', coefficient: 1, credits: 1, weight_exam: 1.0, weight_td: 0, has_td: false, parent_id: null },
+      { id: 9, name: 'مدخل للقانون', coefficient: 1, credits: 1, weight_exam: 1.0, weight_td: 0, has_td: false, parent_id: null },
+    ];
+
+    SEMESTER_COURSES.forEach(c=>{
+      if ((c.id === '4.1' || c.id === '4.2') && (!c.coefficient || c.coefficient === 0)) c.coefficient = 2;
+      if ((c.id === '4.1' || c.id === '4.2') && (!c.credits || c.credits === 0)) c.credits = 4;
+    });
+
+    function loadFromLocal(){
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return SEMESTER_COURSES.map(c=>({ ...c, exam:'', td:'' }));
+        const parsed = JSON.parse(raw);
+        return SEMESTER_COURSES.map(c=>{
+          const found = parsed.find(p=>String(p.id)===String(c.id));
+          return { ...c, exam: found ? found.exam : '', td: found ? found.td : '' };
+        });
+      } catch(e){
+        return SEMESTER_COURSES.map(c=>({ ...c, exam:'', td:'' }));
+      }
+    }
+    function saveToLocal(scores){
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(scores.map(s=>({ id:s.id, exam:s.exam, td:s.td })))); }
+      catch(e){ }
+    }
+
+    let scores = loadFromLocal();
+
+    const TOTAL_SEMESTER_CREDITS = 24;
+    const TOTAL_SEMESTER_COEFF = 16;
+
+    function clampNum(v){
+      if (v === '' || v === null || v === undefined) return '';
+      const n = Number(String(v).trim());
+      if (isNaN(n)) return '';
+      if (n < 0) return 0;
+      if (n > 20) return 20;
+      return Math.round(n*100)/100;
+    }
+    function getBarColorHex(avg){
+      if (avg >= 12) return '#10B981';
+      if (avg >= 10) return '#F59E0B';
+      if (avg > 0) return '#EF4444';
+      return '#9CA3AF';
+    }
+    function calculateCourseAverage(examScore, tdScore, weights){
+      const exam = clampNum(examScore);
+      const td = clampNum(tdScore);
+      if (weights.weight_exam === 0 && weights.weight_td === 1.0) return td===''?0:Number(td);
+      if (weights.weight_exam === 1.0 && weights.weight_td === 0) return exam===''?0:Number(exam);
+      const e = exam===''?0:Number(exam);
+      const t = td===''?0:Number(td);
+      const avg = (e*weights.weight_exam)+(t*weights.weight_td);
+      return Math.max(0,Math.min(20,Math.round(avg*100)/100));
+    }
+
+    function calculateSemesterSummary(){
+      let totalWeightedScore = 0;
+      let totalCreditsEarned = 0;
+      let hasAnyInput = false;
+      const finalResults = [];
+      const mathParts = scores.filter(s=>s.parent_id===4);
+      const mathPartsWithInput = mathParts.filter(p=>p.exam!==''||p.td!=='');
+      let mathAvg = 0;
+      if (mathPartsWithInput.length>0){
+        mathAvg = mathPartsWithInput.reduce((sum,p)=>sum+calculateCourseAverage(p.exam,p.td,p),0)/mathPartsWithInput.length;
+        hasAnyInput = true;
+      }
+      scores.forEach(course=>{
+        if (course.parent_id && course.parent_id===4) return;
+        let avg = calculateCourseAverage(course.exam, course.td, course);
+        let inputPresent = (course.exam!==''||course.td!=='');
+        if (course.is_parent){
+          if (mathPartsWithInput.length>0){ avg = mathAvg; inputPresent = true; }
+          else avg = calculateCourseAverage(course.exam, course.td, course);
+        }
+        if (inputPresent) hasAnyInput = true;
+        finalResults.push({...course, average:avg, hasInput:inputPresent, isPassed: avg>=10});
+      });
+      finalResults.forEach(c=>{
+        if (c.hasInput) totalWeightedScore += c.average * c.coefficient;
+        if (c.hasInput && c.average>=10) totalCreditsEarned += c.credits;
+      });
+      const semesterAverage = hasAnyInput ? (totalWeightedScore / TOTAL_SEMESTER_COEFF) : 0;
+      return { semesterAverage, totalCreditsEarned, totalSemesterCredits: TOTAL_SEMESTER_CREDITS, totalSemesterCoeff: TOTAL_SEMESTER_COEFF, displayResults: finalResults, hasAnyInput };
+    }
+
+    function updateSummaryBar(){
+      const summary = calculateSemesterSummary();
+      const bar = document.getElementById('summary-bar');
+      const items = [
+        { title:'المعدل الفصلي العام', value: summary.semesterAverage.toFixed(2), unit:'/20' },
+        { title:'الأرصدة المكتسبة', value: summary.totalCreditsEarned, unit:`من ${summary.totalSemesterCredits}` },
+        { title:'مجموع المعاملات', value: summary.totalSemesterCoeff, unit:'' }
+      ];
+      bar.innerHTML = items.map(it=>`
+        <div class="p-3 rounded-xl bg-white border border-gray-100 shadow-sm text-center flex flex-col justify-center">
+          <div class="text-xs text-gray-500">${it.title}</div>
+          <div class="mt-2 text-2xl font-extrabold text-indigo-700">${it.value} ${it.unit?`<span class="text-sm font-medium text-gray-500">${it.unit}</span>`:''}</div>
+        </div>
+      `).join('');
+      const overallBar = document.getElementById('overall-average-bar');
+      const overallText = document.getElementById('overall-average-text');
+      const overallNote = document.getElementById('overall-note') || document.createElement('div');
+      const percent = (summary.semesterAverage / 20) * 100;
+      if (overallBar) overallBar.style.width = `${percent}%`;
+      if (overallBar) overallBar.style.background = getBarColorHex(summary.semesterAverage);
+      if (overallText) overallText.textContent = `${summary.semesterAverage.toFixed(2)} / 20`;
+      if (overallNote) overallNote.textContent = summary.hasAnyInput ? (summary.semesterAverage>=10 ? 'المعدل كاف للنجاح (عتبة 10/20).' : 'المعدل أقل من المطلوب للنجاح.') : 'لا توجد بيانات بعد.';
+    }
+
+    function renderTable(){
+      const tbody = document.getElementById('courses-table-body');
+      const summary = calculateSemesterSummary();
+      const rows = [];
+      summary.displayResults.forEach(course=>{
+        const avg = course.average||0;
+        const avgDisplay = (course.hasInput||avg>0)?avg.toFixed(2):'---';
+        const barWidth = ((avg/20)*100);
+        const barColor = getBarColorHex(avg);
+        rows.push(`
+          <tr data-course-id="${course.id}" class="bg-white">
+            <td class="px-3 py-3 text-right font-medium">
+              <div class="text-base">${course.name}</div>
+              <div class="text-xs text-indigo-500">م: ${course.coefficient} / ر: ${course.credits}</div>
+            </td>
+            <td class="px-3 py-3 text-center">
+              ${course.has_td && !course.is_parent ? `<input inputmode="numeric" pattern="[0-9]*" type="number" min="0" max="20" step="0.01"
+                class="score-input w-full p-1 border border-gray-200 rounded-lg text-center text-sm" value="${course.td||''}"
+                oninput="onNumberInput(this)" onchange="window.__grade_handleChange(event, ${scores.findIndex(s=>s.id===course.id)}, 'td')" id="input-${course.id}-td" placeholder="نقطة الأعمال"/>`
+                : `<div class="text-xs text-gray-400">${course.is_parent ? 'متوسط الجزئين' : 'غير مطلوب'}</div>`}
+            </td>
+            <td class="px-3 py-3 text-center">
+              ${course.weight_exam>0 && !course.is_parent ? `<input inputmode="numeric" pattern="[0-9]*" type="number" min="0" max="20" step="0.01"
+                class="score-input w-full p-1 border border-gray-200 rounded-lg text-center text-sm" value="${course.exam||''}"
+                oninput="onNumberInput(this)" onchange="window.__grade_handleChange(event, ${scores.findIndex(s=>s.id===course.id)}, 'exam')" id="input-${course.id}-exam" placeholder="نقطة الامتحان"/>`
+                : `<div class="text-xs text-gray-400">${course.is_parent ? 'متوسط الجزئين' : 'غير مطلوب'}</div>`}
+            </td>
+            <td class="px-3 py-3 text-center font-bold">
+              <div class="${avg>=10?'text-green-700':(avg>0?'text-red-600':'text-gray-400')} text-xl">${avgDisplay}</div>
+              <div class="w-full mt-2 h-2 rounded-full bg-gray-200 overflow-hidden">
+                <div class="progress-bar" id="bar-${course.id}" style="width:${barWidth}%;background:${barColor}"></div>
+              </div>
+            </td>
+            <td class="px-3 py-3 text-center hidden sm:table-cell">
+              ${course.hasInput ? (course.isPassed?`<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">${course.credits}</span>`:`<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800">0</span>`):`<span class="text-xs text-gray-400">0</span>`}
+            </td>
+          </tr>
+        `);
+        if (course.id===4){
+          const part1 = scores.find(s=>String(s.id)==='4.1');
+          const part2 = scores.find(s=>String(s.id)==='4.2');
+          [part1,part2].forEach(part=>{
+            const pavg = calculateCourseAverage(part.exam, part.td, part);
+            rows.push(`
+              <tr data-course-id="${part.id}" class="bg-gray-50">
+                <td class="px-3 py-3 text-right text-sm font-medium"><div><span class="text-indigo-500 mr-2">←</span>${part.display_name}</div><div class="text-xs text-gray-400">م: ${part.coefficient} / ر: ${part.credits}</div></td>
+                <td class="px-3 py-3 text-center"><input inputmode="numeric" pattern="[0-9]*" type="number" min="0" max="20" step="0.01" class="score-input w-full p-1 border border-gray-200 rounded-lg text-center text-sm" value="${part.td||''}" oninput="onNumberInput(this)" onchange="window.__grade_handleChange(event, ${scores.findIndex(s=>s.id===part.id)}, 'td')" id="input-${part.id}-td" placeholder="نقطة الأعمال"/></td>
+                <td class="px-3 py-3 text-center"><input inputmode="numeric" pattern="[0-9]*" type="number" min="0" max="20" step="0.01" class="score-input w-full p-1 border border-gray-200 rounded-lg text-center text-sm" value="${part.exam||''}" oninput="onNumberInput(this)" onchange="window.__grade_handleChange(event, ${scores.findIndex(s=>s.id===part.id)}, 'exam')" id="input-${part.id}-exam" placeholder="نقطة الامتحان"/></td>
+                <td class="px-3 py-3 text-center font-bold"><div class="${pavg>=10?'text-green-700':(pavg>0?'text-red-600':'text-gray-400')}">${pavg>0?pavg.toFixed(2):'---'}</div></td>
+                <td class="px-3 py-3 text-center hidden sm:table-cell"><span class="text-xs text-gray-400">-</span></td>
+              </tr>
+            `);
+          });
+        }
+      });
+      tbody.innerHTML = rows.join('');
+      summary.displayResults.forEach(c=>{ const el=document.getElementById(`bar-${c.id}`); if(el) el.style.background = getBarColorHex(c.average||0); });
+    }
+
+    window.onNumberInput = function(input){
+      const raw = input.value;
+      const cleaned = raw.replace(/[^\d.]/g,'');
+      const parts = cleaned.split('.');
+      if (parts.length>2) input.value = parts[0] + '.' + parts.slice(1).join('');
+      else input.value = cleaned;
+      const n = parseFloat(input.value);
+      if (!isNaN(n) && n>20) input.value = '20';
+    };
+
+    window.__grade_handleChange = function(event, index, type){
+      const inputEl = event.target;
+      let val = inputEl.value.trim();
+      if (val === '') { scores[index][type] = ''; saveToLocal(scores); updateAll(); return; }
+      let num = parseFloat(val);
+      if (isNaN(num)) { scores[index][type] = ''; saveToLocal(scores); updateAll(); return; }
+      if (num < 0) num = 0;
+      if (num > 20) num = 20;
+      scores[index][type] = String(Math.round(num*100)/100);
+      inputEl.value = scores[index][type];
+      saveToLocal(scores);
+      updateAll();
+    };
+
+    document.getElementById('reset-button').addEventListener('click', ()=>{
+      if (!confirm('تأكيد: تريد إعادة تعيين جميع القيم وإفراغ الحفظ المحلي؟')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      scores = SEMESTER_COURSES.map(c=>({ ...c, exam:'', td:'' }));
+      updateAll();
+    });
+    document.getElementById('fill-sample').addEventListener('click', ()=>{
+      scores = SEMESTER_COURSES.map(c=>({ ...c, exam:'', td:'' }));
+      const set=(id,td,ex)=>{ const i=scores.findIndex(s=>String(s.id)===String(id)); if(i>=0){ scores[i].td=String(td); scores[i].exam=String(ex); } };
+      set(1,14,12); set(2,11,9); set(3,15,13); set('4.1',12,13); set('4.2',10,9); set(5,13,14);
+      saveToLocal(scores); updateAll();
+    });
+    document.getElementById('export-csv').addEventListener('click', ()=>{
+      const header = ['المادة','المعامل','TD','الامتحان','%TD','معدل الوحدة','رصيد'];
+      const lines = [header.join(',')];
+      const summary = calculateSemesterSummary();
+      summary.displayResults.forEach(course=>{
+        const td = (scores.find(s=>s.id===course.id)||{}).td||'';
+        const exam = (scores.find(s=>s.id===course.id)||{}).exam||'';
+        const percentTD = (course.weight_td ? (course.weight_td*100).toFixed(0)+'%' : '');
+        lines.push([course.name, course.coefficient, td, exam, percentTD, course.average.toFixed(2), course.hasInput && course.isPassed ? course.credits : 0].join(','));
+        if (course.id===4){
+          ['4.1','4.2'].forEach(pid=>{
+            const p = scores.find(s=>String(s.id)===String(pid));
+            if(!p) return;
+            const pavg = calculateCourseAverage(p.exam, p.td, p);
+            lines.push([p.display_name, p.coefficient, p.td||'', p.exam||'', (p.weight_td*100)+'%', (pavg>0? pavg.toFixed(2):''), ''].join(','));
+          });
+        }
+      });
+      const csv = lines.join('\n');
+      const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'semester_grades.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+    document.getElementById('print-report').addEventListener('click', ()=> window.print());
+
+    function updateAll(){ renderTable(); updateSummaryBar(); saveToLocal(scores); }
+    function saveToLocal(scores){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(scores.map(s=>({ id:s.id, exam:s.exam, td:s.td })))); }catch(e){} }
+
+    window.addEventListener('load', ()=>{
+      scores = loadFromLocal();
+      updateAll();
+    });
+
+  })();
+  </script>
+</body>
+</html>
